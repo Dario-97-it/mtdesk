@@ -151,6 +151,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("config_acc", "Per controllare il desktop dall'esterno, devi fornire a RustDesk il permesso 'Accessibilità'."),
         ("config_screen", "Per controllare il desktop dall'esterno, devi fornire a RustDesk il permesso 'Registrazione schermo'."),
         ("Installing ...", "Installazione ..."),
+        // MTDesk: aggiornamento automatico (vedi flutter/lib/mtdesk_update.dart)
+        ("update-now", "Aggiorna ora"),
+        ("downloading-update", "Scaricamento aggiornamento..."),
+        ("installing-update", "Installazione aggiornamento..."),
         ("Install", "Installa"),
         ("Installation", "Installazione"),
         ("Installation Path", "Percorso installazione"),

@@ -692,6 +692,19 @@ jobs:
             echo "tag=${TAG_SCELTO}" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Genera version.json per l'aggiornamento automatico
+        # Il programma, all'avvio, legge questo file come asset della Release
+        # (releases/latest/download/version.json) per sapere se esiste una
+        # versione piu' recente di quella in esecuzione. Lo generiamo dal tag,
+        # cosi' il numero combacia sempre con la Release pubblicata.
+        env:
+          TAG: ${{ steps.nome.outputs.tag }}
+        run: |
+          VER="${TAG#v}"
+          BASE="https://github.com/${{ github.repository }}/releases/latest/download"
+          printf '{\n  "version": "%s",\n  "notes_url": "https://github.com/%s/releases/latest",\n  "download": {\n    "windows": "%s/MTDesk-windows-x86_64-install.exe",\n    "windows_qs": "%s/MTDesk-qs.exe",\n    "ubuntu": "%s/%s"\n  }\n}\n' "$VER" "${{ github.repository }}" "$BASE" "$BASE" "$BASE" "${{ env.NOME_DEB }}" > client/version.json
+          cat client/version.json
+
       - name: Crea o aggiorna la Release e allega il pacchetto
         # Questa azione NON cancella gli allegati gia' presenti nella Release:
         # puoi caricare a mano MTDesk-windows-x86_64-install.exe e MTDesk-qs.exe nella
@@ -708,6 +721,7 @@ jobs:
           files: |
             client/${{ env.NOME_DEB }}
             client/${{ env.NOME_DEB }}.sha256
+            client/version.json
           body: |
             ## MTDesk ${{ steps.nome.outputs.tag }}
 

@@ -1,66 +1,86 @@
 // =====================================================================
-//  MTDesk - Controllo aggiornamenti "a rischio zero"
+//  MTDesk - Controllo e installazione degli aggiornamenti
 // ---------------------------------------------------------------------
-//  COSA FA, in parole semplici:
-//  All'avvio del programma, dopo qualche secondo, MTDesk scarica un
-//  piccolissimo file di testo pubblicato su GitHub Pages:
+//  COSA FA
+//  All'avvio, dopo qualche secondo, MTDesk legge un piccolo file pubblico:
 //
-//      https://dario-97-it.github.io/mtdesk/version.json
+//      https://github.com/Dario-97-it/mtdesk/releases/latest/download/version.json
 //
-//  Dentro c'e' scritto qual e' l'ultima versione disponibile. Se e' piu'
-//  recente di quella installata, nella schermata principale compare un
-//  cartellino con un pulsante che apre il browser sulla pagina di
-//  download. Nient'altro.
+//  (e' un "asset" dell'ultima Release su GitHub). Dentro c'e' l'ultima
+//  versione disponibile e i link ai pacchetti. Se la versione e' piu'
+//  recente di quella in esecuzione, nella schermata principale compare un
+//  cartellino "E' disponibile una nuova versione" con il pulsante
+//  "Aggiorna ora".
 //
-//  COSA NON FA (ed e' la parte importante):
-//  - NON scarica il programma da solo
-//  - NON installa niente
-//  - NON manda nessuna informazione sul PC del cliente: e' una semplice
-//    lettura di un file pubblico, come aprire una pagina web
-//  - Se GitHub e' irraggiungibile non succede assolutamente nulla:
-//    nessun errore a schermo, nessun rallentamento all'avvio
+//  Premendo "Aggiorna ora":
+//   - Windows: scarica MTDesk-windows-x86_64-install.exe e lo avvia.
+//     L'installer mostra la sua schermata e si eleva da solo (UAC) alla
+//     conferma; sostituisce la versione vecchia (chiude da solo l'istanza
+//     in uso).
+//   - Ubuntu:  scarica mtdesk-ubuntu-amd64.deb e lo installa con pkexec
+//     (una sola richiesta di password), poi riavvia il programma.
+//   Se qualcosa non va (rete assente, permessi negati, pacchetto non
+//   raggiungibile) NON lascia l'utente a mani vuote: ripiega aprendo il
+//   browser sulla pagina di download.
 //
-//  PERCHE' UN FILE A PARTE:
-//  MTDesk e' un fork di RustDesk. Tenere questo codice in un file nuovo e
-//  separato significa che quando in futuro si aggiorna il codice di
-//  RustDesk non ci sono conflitti da risolvere qui dentro.
+//  PRIVACY
+//  L'unica cosa che esce dal PC e' la lettura di un file pubblico e, se
+//  l'utente sceglie di aggiornare, lo scaricamento del pacchetto pubblico:
+//  nessun dato del computer del cliente viene inviato. Se GitHub e'
+//  irraggiungibile non succede nulla: nessun errore a schermo, nessun
+//  rallentamento all'avvio.
 //
-//  NOTA: l'aggiornamento automatico originale di RustDesk (src/updater.rs)
-//  resta SPENTO di proposito: punta ai server di RustDesk e scaricherebbe
-//  RustDesk al posto di MTDesk.
+//  PERCHE' UN FILE A PARTE (fuori dai file di RustDesk)
+//  MTDesk e' un fork di RustDesk: tenere questo codice separato evita
+//  conflitti quando si aggiorna il codice di partenza. L'aggiornamento
+//  automatico ORIGINALE di RustDesk (src/updater.rs) resta SPENTO di
+//  proposito: puntava ai server di RustDesk e scaricherebbe RustDesk al
+//  posto di MTDesk.
 //
-//  PER PUBBLICARE UNA NUOVA VERSIONE non serve toccare questo file:
-//  basta modificare docs/version.json. Vedi docs/README.md.
+//  PER PUBBLICARE UNA NUOVA VERSIONE
+//  Si pubblica una Release su GitHub con i 3 pacchetti e il file
+//  version.json aggiornato (campo "version"). Vedi docs/README.md.
 // =====================================================================
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
 // ---------------------------------------------------------------------
-//  Indirizzi fissi
+//  Indirizzi e nomi fissi
 // ---------------------------------------------------------------------
 
-/// Il file con il numero dell'ultima versione, pubblicato da GitHub Pages
-/// partendo dalla cartella `docs/` del repository.
+/// Il file con il numero dell'ultima versione, pubblicato come "asset"
+/// dell'ultima Release su GitHub. Finche' non esiste nessuna Release il
+/// link da' 404 e il controllo si limita a non fare nulla (nessun errore).
 const String kMTDeskVersionJsonUrl =
-    'https://dario-97-it.github.io/mtdesk/version.json';
+    'https://github.com/Dario-97-it/mtdesk/releases/latest/download/version.json';
 
 /// Pagina delle release. Usata come ripiego se il file JSON non contiene
 /// un link valido, cosi' il pulsante porta sempre da qualche parte.
 const String kMTDeskReleasesUrl =
     'https://github.com/Dario-97-it/mtdesk/releases/latest';
 
-/// Quanto aspettiamo al massimo la risposta di GitHub. Volutamente corto:
-/// se la rete del cliente e' lenta ci arrendiamo subito e non disturbiamo.
+/// Nomi dei pacchetti da scaricare. Coincidono con quelli prodotti da
+/// build.py e con i link dentro version.json.
+const String _kFileWindows = 'MTDesk-windows-x86_64-install.exe';
+const String _kFileUbuntu = 'mtdesk-ubuntu-amd64.deb';
+
+/// Quanto aspettiamo al massimo la risposta di GitHub per il CONTROLLO.
+/// Volutamente corto: se la rete del cliente e' lenta ci arrendiamo subito.
 const Duration _kTimeoutRete = Duration(seconds: 5);
+
+/// Timeout, piu' lungo, per lo SCARICAMENTO del pacchetto (decine di MB).
+const Duration _kTimeoutScaricamento = Duration(seconds: 30);
 
 /// Piccolo ritardo dopo l'avvio, per non rubare banda e CPU mentre il
 /// programma si sta ancora collegando al centralino.
@@ -75,14 +95,23 @@ const Duration _kRitardoAvvio = Duration(seconds: 3);
 /// finche' e' vuoto il cartellino non compare.
 final RxString mtdeskNewVersion = ''.obs;
 
-/// Indirizzo su cui mandare il browser quando si premi il pulsante.
-/// Cambia in base al sistema: l'installer per Windows, il pacchetto .deb
-/// per Ubuntu.
+/// Indirizzo da cui scaricare il pacchetto per QUESTO sistema (l'installer
+/// per Windows, il .deb per Ubuntu).
 final RxString mtdeskUpdateDownloadUrl = ''.obs;
 
-/// Indirizzo della pagina con l'elenco delle novita' (il link
-/// "Novita' programma" sotto il pulsante).
+/// Indirizzo della pagina con l'elenco delle novita' (il link "Novita'").
 final RxString mtdeskUpdateChangelogUrl = ''.obs;
+
+/// Vero mentre e' in corso uno scaricamento/installazione: il cartellino
+/// mostra lo stato e nasconde il pulsante, cosi' non si avvia due volte.
+final RxBool mtdeskUpdateInCorso = false.obs;
+
+/// Avanzamento dello scaricamento, da 0 a 1 (resta 0 se il server non
+/// dichiara la dimensione del file).
+final RxDouble mtdeskUpdateProgress = 0.0.obs;
+
+/// Testo di stato ("Scaricamento aggiornamento...", "Installazione...").
+final RxString mtdeskUpdateStato = ''.obs;
 
 // ---------------------------------------------------------------------
 //  Confronto fra due numeri di versione
@@ -159,15 +188,17 @@ String _linkPerQuestoSistema(Map<String, dynamic> dati) {
 /// Avvia il controllo aggiornamenti. Non blocca mai l'avvio: parte un
 /// timer e tutto il resto avviene in sottofondo, dentro un try/catch che
 /// inghiotte qualunque problema (rete assente, DNS bloccato, file JSON
-/// malformato, GitHub offline...).
+/// malformato, GitHub offline, nessuna Release ancora pubblicata...).
 void mtdeskCheckUpdate() {
   // Nella versione web non ha senso: si aggiorna ricaricando la pagina.
   if (isWeb) return;
 
   Timer(_kRitardoAvvio, () async {
     try {
-      final risposta =
-          await http.get(Uri.parse(kMTDeskVersionJsonUrl)).timeout(_kTimeoutRete);
+      final risposta = await http
+          .get(Uri.parse(kMTDeskVersionJsonUrl),
+              headers: const {'User-Agent': 'MTDesk-Updater'})
+          .timeout(_kTimeoutRete);
       if (risposta.statusCode != 200) {
         debugPrint(
             'MTDesk aggiornamenti: risposta ${risposta.statusCode}, lascio perdere');
@@ -211,6 +242,131 @@ void mtdeskCheckUpdate() {
 }
 
 // ---------------------------------------------------------------------
+//  Lo scaricamento del pacchetto
+// ---------------------------------------------------------------------
+
+/// Scarica [url] in un file temporaneo di nome [nomeFile], aggiornando la
+/// barra di avanzamento. Restituisce il file, oppure null se qualcosa va
+/// storto (in quel caso chi chiama ripiega sul browser).
+Future<File?> _scaricaPacchetto(String url, String nomeFile) async {
+  http.Client? client;
+  IOSink? sink;
+  try {
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/$nomeFile');
+    client = http.Client();
+    final req = http.Request('GET', Uri.parse(url));
+    req.headers['User-Agent'] = 'MTDesk-Updater';
+    // I link "releases/latest/download/..." di GitHub rimbalzano (302) verso
+    // la rete di distribuzione: senza seguire i rimbalzi il file non arriva.
+    req.followRedirects = true;
+    req.maxRedirects = 5;
+    final resp = await client.send(req).timeout(_kTimeoutScaricamento);
+    if (resp.statusCode != 200) {
+      debugPrint('MTDesk aggiornamento: scaricamento HTTP ${resp.statusCode}');
+      return null;
+    }
+    final totale = resp.contentLength ?? 0;
+    sink = file.openWrite();
+    var ricevuti = 0;
+    await for (final blocco in resp.stream) {
+      sink.add(blocco);
+      ricevuti += blocco.length;
+      if (totale > 0) mtdeskUpdateProgress.value = ricevuti / totale;
+    }
+    await sink.flush();
+    await sink.close();
+    sink = null;
+    return file;
+  } catch (e) {
+    debugPrint('MTDesk aggiornamento: scaricamento non riuscito ($e)');
+    try {
+      await sink?.close();
+    } catch (_) {}
+    return null;
+  } finally {
+    client?.close();
+  }
+}
+
+// ---------------------------------------------------------------------
+//  L'installazione
+// ---------------------------------------------------------------------
+
+/// Avvia l'installazione del pacchetto gia' scaricato. Restituisce true se
+/// l'installazione e' stata avviata (su Linux termina il programma e lo
+/// riavvia aggiornato; su Windows l'installer prende il controllo).
+Future<bool> _avviaInstallazione(File pacchetto) async {
+  if (isWindows) {
+    // L'installer si occupa di tutto: mostra la propria schermata, si eleva
+    // da solo (UAC) alla conferma e sostituisce la versione vecchia (chiude
+    // da solo l'eventuale istanza in uso). Lo lanciamo staccato e non
+    // chiudiamo noi il programma: cosi', se l'utente annulla l'UAC, MTDesk
+    // resta aperto come prima.
+    await Process.start(pacchetto.path, const <String>[],
+        mode: ProcessStartMode.detached);
+    return true;
+  }
+  if (isLinux) {
+    // pkexec chiede la password una volta e installa come amministratore.
+    // apt-get aggiorna il pacchetto se il .deb ha una versione piu' alta;
+    // il percorso e' assoluto, come apt richiede per un file locale.
+    final r = await Process.run(
+        'pkexec', ['apt-get', 'install', '-y', pacchetto.path]);
+    if (r.exitCode != 0) {
+      debugPrint(
+          'MTDesk aggiornamento: pkexec/apt uscito con ${r.exitCode}: ${r.stderr}');
+      return false;
+    }
+    // Riavvia il programma aggiornato e chiude questo. Su Linux sostituire il
+    // binario mentre gira non e' un problema (la copia vecchia resta in
+    // memoria fino alla chiusura).
+    try {
+      await Process.start('/usr/bin/mtdesk', const <String>[],
+          mode: ProcessStartMode.detached);
+    } catch (_) {}
+    await Future.delayed(const Duration(milliseconds: 500));
+    exit(0);
+  }
+  return false;
+}
+
+/// Punto d'ingresso del pulsante "Aggiorna ora". Scarica e installa; se non
+/// riesce, ripiega aprendo il browser sulla pagina di download.
+Future<void> mtdeskAggiornaOra() async {
+  if (mtdeskUpdateInCorso.value) return;
+  // Scaricamento+installazione automatici solo su Windows e Ubuntu desktop.
+  // Altrove (o se manca il link) ripieghiamo subito sul browser.
+  if (isWeb ||
+      !(isWindows || isLinux) ||
+      mtdeskUpdateDownloadUrl.value.isEmpty) {
+    await mtdeskApriPaginaDownload();
+    return;
+  }
+  mtdeskUpdateInCorso.value = true;
+  mtdeskUpdateProgress.value = 0;
+  try {
+    final nomeFile = isWindows ? _kFileWindows : _kFileUbuntu;
+    mtdeskUpdateStato.value = translate('downloading-update');
+    final pacchetto =
+        await _scaricaPacchetto(mtdeskUpdateDownloadUrl.value, nomeFile);
+    if (pacchetto == null) throw 'scaricamento non riuscito';
+    mtdeskUpdateStato.value = translate('installing-update');
+    final avviato = await _avviaInstallazione(pacchetto);
+    if (!avviato) throw 'installazione non avviata';
+    // Windows: l'installer prende il controllo da qui. Linux:
+    // _avviaInstallazione ha gia' riavviato e terminato il processo.
+  } catch (e) {
+    debugPrint('MTDesk aggiornamento: $e -> ripiego sul browser');
+    await mtdeskApriPaginaDownload();
+  } finally {
+    mtdeskUpdateInCorso.value = false;
+    mtdeskUpdateStato.value = '';
+    mtdeskUpdateProgress.value = 0;
+  }
+}
+
+// ---------------------------------------------------------------------
 //  Quello che serve alla schermata principale
 // ---------------------------------------------------------------------
 
@@ -223,14 +379,25 @@ String mtdeskTestoBannerAggiornamento() {
   return '${translate("new-version-of-{$nomeApp}-tip")} (${mtdeskNewVersion.value}).';
 }
 
-/// Link da usare per il "Novita' programma" sotto il pulsante.
+/// Testo mostrato nel cartellino mentre l'aggiornamento e' in corso, per
+/// esempio "Scaricamento aggiornamento... 45%".
+String mtdeskTestoAvanzamento() {
+  final base = mtdeskUpdateStato.value;
+  final p = mtdeskUpdateProgress.value;
+  if (p > 0 && p < 1 && base == translate('downloading-update')) {
+    return '$base ${(p * 100).round()}%';
+  }
+  return base;
+}
+
+/// Link da usare per il "Novita'" sotto il pulsante.
 String mtdeskLinkChangelog() {
   final l = mtdeskUpdateChangelogUrl.value;
   return l.isNotEmpty ? l : kMTDeskReleasesUrl;
 }
 
 /// Apre il browser di sistema sulla pagina (o sul file) di download.
-/// Non scarica nulla da dentro il programma: da qui in poi decide l'utente.
+/// E' il RIPIEGO quando lo scaricamento automatico non riesce.
 Future<void> mtdeskApriPaginaDownload() async {
   var indirizzo = mtdeskUpdateDownloadUrl.value;
   if (indirizzo.isEmpty) indirizzo = kMTDeskReleasesUrl;

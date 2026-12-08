@@ -4,13 +4,23 @@ Questa cartella viene pubblicata da **GitHub Pages**: quello che c'è qui dentro
 diventa un piccolo sito pubblico, e MTDesk ha l'indirizzo di quel sito scritto
 dentro. Il programma lo usa per due cose.
 
-**L'avviso di aggiornamento.** MTDesk legge `version.json` all'avvio e, se il
-numero di versione scritto lì è più recente di quello installato, mostra al
-cliente un cartellino con il pulsante di download. Il programma **non scarica
-e non installa niente da solo**.
+**L'aggiornamento automatico.** All'avvio MTDesk legge `version.json` e, se la
+versione scritta lì è più recente di quella installata, mostra un cartellino
+con il pulsante **"Aggiorna ora"**. Premendolo, il programma **scarica e
+installa da solo** la nuova versione: su Windows lancia l'installer (che si
+eleva con l'UAC alla conferma), su Ubuntu installa il `.deb` con `pkexec` (una
+richiesta di password). Se qualcosa non va — rete assente, permessi negati —
+ripiega aprendo il browser sulla pagina di download. La logica è tutta in
+`client/flutter/lib/mtdesk_update.dart`.
 
-Indirizzo pubblico del file:
-<https://dario-97-it.github.io/mtdesk/version.json>
+**Da dove MTDesk legge `version.json`:** non più da GitHub Pages, ma come
+**asset dell'ultima Release**:
+<https://github.com/Dario-97-it/mtdesk/releases/latest/download/version.json>
+Quel file lo genera **da solo la compilazione su GitHub** (lavoro `ubuntu` in
+`.github/workflows/mtdesk-build.yml`) a partire dal tag, così la versione
+combacia sempre con la Release. Per una Release fatta a mano, carica
+`version.json` insieme ai pacchetti (il modello è il `version.json` di questa
+cartella).
 
 **Le pagine di aiuto.** I cartellini di avviso dentro MTDesk hanno un link
 "Aiuto" che apre nel browser `aiuto.html`, e la voce "Informativa sulla
@@ -23,11 +33,11 @@ versione**, dal numero scritto nel codice fino al PC del cliente.
 > fatte.**
 >
 > - **GitHub Pages non è ancora attivo.** Gli indirizzi di questa cartella
->   rispondono con un errore 404. Finché è così l'avviso di aggiornamento non
->   compare mai (MTDesk gestisce il 404 in silenzio, senza mostrare errori) e i
->   link di aiuto e dell'informativa dentro il programma aprono una pagina di
->   errore. Come si attiva è scritto in "Come attivare GitHub Pages (una volta
->   sola)".
+>   rispondono con un errore 404, quindi i link di aiuto e dell'informativa
+>   dentro il programma aprono una pagina di errore. L'aggiornamento automatico,
+>   invece, **non dipende più da Pages**: legge `version.json` dall'ultima
+>   Release, quindi funziona appena ne pubblichi una. Come si attiva Pages è
+>   scritto in "Come attivare GitHub Pages (una volta sola)".
 > - **Nessuna Release è ancora stata pubblicata.** I tre link di download
 >   scritti in `version.json` oggi danno 404.
 > - **La compilazione automatica su GitHub non è ancora mai arrivata in
@@ -68,23 +78,23 @@ appunti privati.
 
 ## Come pubblico una nuova versione
 
-**L'ordine conta: prima il numero dentro il programma, poi la Release con i
-file dentro, e SOLO ALLA FINE il numero in `version.json`.** Se tocchi
-`version.json` prima, i clienti vedono l'avviso di aggiornamento ma il pulsante
-li porta ancora al file della versione vecchia (o a un errore 404, se non
-esiste nessuna Release): scaricano, riaprono, e l'avviso è ancora lì. E non per
-qualche minuto: per tutto il tempo che GitHub impiega a compilare, che può
-essere di ore.
+**Con la compilazione su GitHub `version.json` si crea da solo** (lo genera il
+lavoro `ubuntu` del workflow a partire dal tag e lo carica nella stessa Release
+dei pacchetti): così la versione e i file compaiono insieme, e nessun cliente
+vede l'avviso prima che i file esistano. Devi scrivere `version.json` a mano
+**solo se pubblichi la Release senza il workflow**; in quel caso falla per
+ultima, dopo aver caricato i pacchetti, altrimenti il pulsante "Aggiorna ora"
+cerca di scaricare un file che non c'è ancora.
 
 I passi sono sette. I primi tre producono i file, gli altri quattro li fanno
 arrivare ai clienti:
 
 1. alzi il numero di versione dentro il programma;
-2. crei il tag: GitHub compila e crea la Release;
-3. controlli che la Release contenga tutti e sei i file;
-4. controlli che GitHub Pages risponda;
+2. crei il tag: GitHub compila, crea la Release e vi mette anche `version.json`;
+3. controlli che la Release contenga tutti i file (pacchetti, `.sha256`, `version.json`);
+4. (facoltativo) controlli che GitHub Pages risponda, per i link di aiuto;
 5. controlli la pagina di download (la landing);
-6. solo adesso cambi il numero in `version.json`;
+6. `version.json` l'ha già messo il workflow — lo scrivi a mano solo se la Release è manuale;
 7. fai la prova finale da un PC che non sia quello su cui lavori.
 
 Negli esempi si passa dalla versione `1.4.9` alla `1.4.10`. Il numero nuovo

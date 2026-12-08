@@ -473,7 +473,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
           closeButton: true,
           help: isToUpdate ? 'Changelog' : null,
           link: isToUpdate
-              ? 'https://github.com/rustdesk/rustdesk/releases/tag/${bind.mainGetNewVersion()}'
+              ? 'https://github.com/Dario-97-it/mtdesk/releases/latest'
               : null);
     }
     if (systemError.isNotEmpty) {
@@ -484,14 +484,27 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     // sistema (per esempio su Ubuntu "serve X11, questo PC usa Wayland")
     // deve avere la precedenza sull'avviso di aggiornamento.
     if (mtdeskVersioneNuova.isNotEmpty && !isCardClosed) {
+      // Durante lo scaricamento/installazione il cartellino mostra lo stato e
+      // nasconde il pulsante (niente doppio avvio). Leggere qui i valori
+      // osservabili (mtdeskUpdateInCorso, e dentro mtdeskTestoAvanzamento anche
+      // progresso e stato) fa ridisegnare la card a ogni passo.
+      if (mtdeskUpdateInCorso.value) {
+        return buildInstallCard(
+          "Status",
+          mtdeskTestoAvanzamento(),
+          "",
+          () {},
+          closeButton: false,
+        );
+      }
       return buildInstallCard(
         "Status",
         mtdeskTestoBannerAggiornamento(),
-        // Etichetta corta di proposito: il pulsante e largo 150 pixel e una
-        // frase lunga verrebbe rimpicciolita fino a diventare illeggibile.
-        // "Download" e gia tradotto in tutte le lingue di RustDesk.
-        "Download",
-        () => mtdeskApriPaginaDownload(),
+        // "Aggiorna ora": scarica il pacchetto e avvia l'installazione (vedi
+        // mtdeskAggiornaOra in lib/mtdesk_update.dart). Se non riesce, ripiega
+        // aprendo il browser sulla pagina di download.
+        "update-now",
+        () => mtdeskAggiornaOra(),
         closeButton: true,
         help: 'Changelog',
         link: mtdeskLinkChangelog(),
