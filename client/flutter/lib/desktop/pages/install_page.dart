@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -165,7 +166,13 @@ class _InstallPageBodyState extends State<_InstallPageBody>
                   .marginOnly(bottom: 7),
               Option(desktopicon, label: 'Create desktop icon')
                   .marginOnly(bottom: 7),
-              Option(printer, label: 'Install {$appName} Printer'),
+              // MTDesk: la casella compare solo se il driver di stampa e'
+              // presente accanto al programma. Se manca, installarla non
+              // avrebbe effetto: vedi nascondi_stampante_remota_se_manca_il_driver()
+              // in client/src/core_main.rs.
+              if (bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) !=
+                  'Y')
+                Option(printer, label: 'Install {$appName} Printer'),
               Container(
                   padding: EdgeInsets.all(12),
                   decoration: BoxDecoration(

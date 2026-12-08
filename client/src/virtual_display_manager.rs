@@ -22,10 +22,40 @@ pub fn get_cur_device_string() -> &'static str {
     }
 }
 
+// =====================================================================
+//  MTDesk: quando il "display virtuale" si puo' davvero offrire
+// ---------------------------------------------------------------------
+//  Il display virtuale serve a dare uno schermo a un computer che non ne ha
+//  (per esempio un PC senza monitor attaccato). Lo realizza un driver di
+//  terze parti, usbmmidd: la cartella "usbmmidd_v2" con dentro
+//  deviceinstaller64.exe e usbmmIdd.inf, che deve stare ACCANTO
+//  all'eseguibile.
+//
+//  Quella cartella NON e' nel nostro pacchetto. Prima qui si guardava solo
+//  la versione di Windows: su qualunque Windows 10 o 11 la voce compariva
+//  nel menu della sessione, e premendola non succedeva niente (il driver
+//  manca). Al cliente si prometteva una cosa che non c'e'.
+//
+//  Ora si controlla che i file ci siano davvero. Se un giorno il driver
+//  verra' incluso nel pacchetto, questa funzione tornera' vera da sola,
+//  senza altre modifiche.
+// =====================================================================
+#[cfg(target_os = "windows")]
+fn driver_display_virtuale_presente() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let Some(cartella) = exe.parent() else {
+        return false;
+    };
+    let driver = cartella.join("usbmmidd_v2");
+    driver.join("deviceinstaller64.exe").exists() && driver.join("usbmmIdd.inf").exists()
+}
+
 pub fn is_virtual_display_supported() -> bool {
     #[cfg(target_os = "windows")]
     {
-        is_windows_version_or_greater(10, 0, 19041, 0, 0)
+        is_windows_version_or_greater(10, 0, 19041, 0, 0) && driver_display_virtuale_presente()
     }
     #[cfg(not(target_os = "windows"))]
     {

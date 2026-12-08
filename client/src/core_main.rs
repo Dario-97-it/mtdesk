@@ -22,6 +22,45 @@ macro_rules! my_println{
     };
 }
 
+/// MTDesk: la STAMPANTE REMOTA si offre solo se il suo driver c'e' davvero.
+///
+/// La stampante remota fa uscire dalla stampante del tecnico un documento
+/// aperto sul computer assistito. Per funzionare installa un driver di
+/// stampa, che il programma si aspetta di trovare in
+/// `drivers/RustDeskPrinterDriver/RustDeskPrinterDriver.inf`, accanto al
+/// proprio eseguibile (libs/remote_printer/src/lib.rs, RD_DRIVER_INF_PATH).
+///
+/// Quel driver NON e' nel nostro pacchetto: e' un driver firmato di un altro
+/// progetto, e includerlo significherebbe rimettere una dipendenza da loro
+/// proprio mentre le stiamo togliendo. Senza di esso, pero', l'interfaccia
+/// continuava a mostrare la casella «Installa MTDesk Printer» durante
+/// l'installazione e la scheda «Stampante» nelle impostazioni: due promesse
+/// che non si potevano mantenere.
+///
+/// Qui si riusa l'interruttore che il programma ha gia'
+/// (`hide-remote-printer-settings`): se il driver manca, la voce sparisce. Il
+/// giorno in cui il driver verra' incluso nel pacchetto, ricompare da sola.
+#[cfg(windows)]
+fn nascondi_stampante_remota_se_manca_il_driver() {
+    let driver_presente = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.to_path_buf()))
+        .map(|dir| {
+            dir.join("drivers")
+                .join("RustDeskPrinterDriver")
+                .join("RustDeskPrinterDriver.inf")
+                .exists()
+        })
+        .unwrap_or(false);
+    if !driver_presente {
+        config::BUILTIN_SETTINGS
+            .write()
+            .unwrap()
+            .entry("hide-remote-printer-settings".to_owned())
+            .or_insert_with(|| "Y".to_owned());
+    }
+}
+
 /// MTDesk: rimette la cartella dati della versione portable quando arriva
 /// come argomento invece che come variabile d'ambiente (succede dopo una
 /// richiesta di privilegi di amministratore: vedi con_cartella_dati() in
@@ -59,6 +98,8 @@ pub fn core_main() -> Option<Vec<String>> {
     // va persa; l'argomento --data-dir invece arriva, e qui la rimettiamo.
     #[cfg(windows)]
     rileggi_cartella_dati_dagli_argomenti();
+    #[cfg(windows)]
+    nascondi_stampante_remota_se_manca_il_driver();
     if !crate::common::global_init() {
         return None;
     }

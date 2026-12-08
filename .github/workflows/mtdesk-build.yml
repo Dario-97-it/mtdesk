@@ -395,11 +395,32 @@ jobs:
           path: /opt/artifacts/vcpkg/installed
           key: vcpkg-${{ env.VCPKG_TRIPLET }}-${{ env.VCPKG_COMMIT_ID }}-${{ hashFiles('client/vcpkg.json', 'client/res/vcpkg/**') }}
 
+      - name: Versioni degli strumenti (per capire i fallimenti)
+        run: |
+          cmake --version | head -1
+          ninja --version | sed 's/^/ninja /'
+          gcc --version | head -1
+          echo "spazio libero:"; df -h / | tail -1
+
       - name: Compila le librerie native mancanti
         # Si lancia dentro client/ perche' vcpkg lavora in "manifest mode":
         # legge client/vcpkg.json, che indica da solo gli overlay
         # (res/vcpkg per le ricette modificate, res/vcpkg-triplets).
         # Se qualcosa va storto stampiamo i log, altrimenti l'errore e' muto.
+        #
+        # CMAKE_POLICY_VERSION_MINIMUM: IPOTESI, NON ANCORA CONFERMATA.
+        # Questo passo e' fallito nell'esecuzione del 10/11/2026 (run
+        # 42872121100), mentre lo STESSO passo riesce in un contenitore
+        # ubuntu:22.04 pulito sul PC di casa. La differenza piu' probabile e'
+        # la versione di CMake preinstallata sulla macchina di GitHub: dalla
+        # 4.0 CMake rifiuta i progetti che dichiarano "cmake_minimum_required"
+        # minore di 3.5, e dentro vcpkg ce ne sono diversi. Questa variabile
+        # e' la contromisura documentata; sulle versioni precedenti alla 3.31
+        # viene semplicemente ignorata, quindi non peggiora niente. Il passo
+        # qui sopra stampa le versioni: se l'esecuzione fallisce ancora, si
+        # legge li' se l'ipotesi reggeva.
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
           if ! "$VCPKG_ROOT/vcpkg" install \
               --triplet "$VCPKG_TRIPLET" \
@@ -907,7 +928,10 @@ jobs:
         env:
           VCPKG_ROOT: C:\vcpkg-mtdesk
           VCPKG_DEFAULT_HOST_TRIPLET: x64-windows-static
+          # Stessa contromisura del lavoro Ubuntu, vedi li' per il perche'.
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
         run: |
+          cmake --version | Select-Object -First 1
           & "$env:VCPKG_ROOT\vcpkg.exe" install `
             --triplet x64-windows-static `
             --host-triplet x64-windows-static `
